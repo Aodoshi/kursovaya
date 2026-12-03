@@ -1,0 +1,46 @@
+from collections import Counter
+
+from app.repositories.group_repository import GroupRepository
+from app.repositories.student_repository import StudentRepository
+
+
+class DashboardService:
+    def __init__(self, student_repository: StudentRepository, group_repository: GroupRepository):
+        self.students = student_repository
+        self.groups = group_repository
+
+    def get(self) -> dict:
+        students = self.students.list()
+        groups = self.groups.list()
+        course_counts: Counter[int] = Counter()
+        status_counts: Counter[str] = Counter()
+
+        for student in students:
+            status_counts[student.status] += 1
+            group = next((item for item in groups if str(item.id) == str(student.group_id)), None)
+            if group:
+                course_counts[group.course] += 1
+
+        recent = sorted(students, key=lambda item: item.enrollment_date, reverse=True)[:5]
+        return {
+            "student_count": len(students),
+            "group_count": len(groups),
+            "course_distribution": [
+                {"course": course, "count": course_counts[course]}
+                for course in sorted(course_counts)
+            ],
+            "status_distribution": [
+                {"status": status, "count": count}
+                for status, count in status_counts.items()
+            ],
+            "recent_students": [
+                {
+                    "id": str(student.id),
+                    "full_name": student.full_name,
+                    "enrollment_date": student.enrollment_date.isoformat(),
+                    "status": student.status,
+                    "group_id": student.group_id,
+                }
+                for student in recent
+            ],
+        }
