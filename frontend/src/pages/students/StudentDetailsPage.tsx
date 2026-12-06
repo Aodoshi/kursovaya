@@ -6,8 +6,11 @@ import { groupApi } from "../../entities/group/api/groupApi";
 import type { Student } from "../../entities/student/model/types";
 import type { StudentGroup } from "../../entities/group/model/types";
 import { ErrorState, LoadingState } from "../../shared/ui/State";
+import { useAuth } from "../../app/auth";
 
 export function StudentDetailsPage() {
+  const { user } = useAuth();
+  const canTransfer = user?.role === "администратор" || user?.role === "заведующий";
   const { id } = useParams();
   const [student, setStudent] = useState<Student | null>(null);
   const [groups, setGroups] = useState<StudentGroup[]>([]);
@@ -59,7 +62,7 @@ export function StudentDetailsPage() {
         <dl className="grid gap-px bg-slate-200 sm:grid-cols-2">{fields.map(([label, value]) => <div key={label} className="bg-white px-6 py-4"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 text-sm font-medium">{value}</dd></div>)}</dl>
         <div className="border-t border-slate-200 px-6 py-5">
           <label>Учебная группа
-            <select className="input max-w-sm" disabled={busy} value={student.group_id ?? ""} onChange={(e) => move(e.target.value)}><option value="">Без группы</option>{groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+            <select className="input max-w-sm" disabled={busy || !canTransfer} value={student.group_id ?? ""} onChange={(e) => move(e.target.value)}><option value="">Без группы</option>{groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
           </label>
           {group && <Link to={`/groups/${group.id}`} className="mt-3 inline-block text-sm text-brand-600 hover:underline">Открыть группу {group.name}</Link>}
         </div>

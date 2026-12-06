@@ -2,6 +2,8 @@ from collections import Counter
 
 from app.repositories.group_repository import GroupRepository
 from app.repositories.student_repository import StudentRepository
+from app.models.user import User, UserRole
+from uuid import UUID
 
 
 class DashboardService:
@@ -9,9 +11,19 @@ class DashboardService:
         self.students = student_repository
         self.groups = group_repository
 
-    def get(self) -> dict:
-        students = self.students.list()
-        groups = self.groups.list()
+    def get(self, user: User | None = None) -> dict:
+        all_students = [student for student in self.students.list() if not student.is_archived]
+        all_groups = self.groups.list()
+        if user is not None and user.role == UserRole.head:
+            groups = [group for group in all_groups if user.department_id and group.department_id == user.department_id]
+            group_ids = {str(group.id) for group in groups}
+            students = [student for student in all_students if str(student.group_id) in group_ids]
+        elif user is not None and user.role == UserRole.curator:
+            groups = [group for group in all_groups if user.group_id and str(group.id) == user.group_id]
+            students = [student for student in all_students if student.group_id == user.group_id]
+        else:
+            groups = all_groups
+            students = all_students
         course_counts: Counter[int] = Counter()
         status_counts: Counter[str] = Counter()
 

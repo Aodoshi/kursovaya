@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Download, Pencil, Plus, Trash2 } from "lucide-react";
+import { Download, FileUp, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { studentApi, type StudentFilters } from "../../entities/student/api/studentApi";
 import { groupApi } from "../../entities/group/api/groupApi";
 import type { Student, StudentPayload, StudentPage } from "../../entities/student/model/types";
@@ -9,9 +9,14 @@ import { StudentForm } from "../../features/students/ui/StudentForm";
 import { Modal } from "../../shared/ui/Modal";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/ui/State";
-import { downloadCsv } from "../../shared/lib/csv";
+import { useAuth } from "../../app/auth";
 
 export function StudentsPage() {
+  const { user } = useAuth();
+  const canCreate = user?.role === "администратор" || user?.role === "заведующий";
+  const canArchive = canCreate;
+  const canEdit = canCreate || user?.role === "куратор";
+  const canExport = user?.role !== "куратор";
   const [params, setParams] = useSearchParams();
   const [pageData, setPageData] = useState<StudentPage | null>(null);
   const [groups, setGroups] = useState<StudentGroup[]>([]);
@@ -20,17 +25,20 @@ export function StudentsPage() {
   const [editing, setEditing] = useState<Student | undefined>();
   const [deleting, setDeleting] = useState<Student | undefined>();
   const [busy, setBusy] = useState(false);
+  const [importReport, setImportReport] = useState("");
 
   const search = params.get("search") ?? "";
   const groupId = params.get("group_id") ?? "";
   const status = params.get("status") ?? "";
   const sort = params.get("sort") ?? "name";
+  const course = params.get("course") ?? "";
+  const archivedOnly = params.get("archived") === "1";
   const page = Number(params.get("page") ?? "1");
 
   async function load() {
     setError("");
     try {
-      const filters: StudentFilters = { search: search || undefined, group_id: groupId || undefined, status: status || undefined, sort, page, size: 20 };
+      const filters: StudentFilters = { search: search || undefined, group_id: groupId || undefined, course: course ? Number(course) : undefined, status: status || undefined, sort, page, size: 20, archived_only: archivedOnly };
       const [students, groupList] = await Promise.all([studentApi.list(filters), groupApi.list()]);
       setPageData(students);
       setGroups(groupList);
@@ -39,7 +47,7 @@ export function StudentsPage() {
     }
   }
 
-  useEffect(() => { void load(); }, [search, groupId, status, sort, page]);
+  useEffect(() => { void load();     }, [search, groupId, course, status, sort, page, archivedOnly]);
 
   function setFilter(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -71,17 +79,24 @@ export function StudentsPage() {
     finally { setBusy(false); }
   }
 
-  function exportCsv() {
-    if (!pageData) return;
-    const rows = [["ФИО", "Дата рождения", "Группа", "Статус", "Телефон", "Email"], ...pageData.items.map((student) => [
-      [student.last_name, student.first_name, student.middle_name].filter(Boolean).join(" "),
-      student.birth_date,
-      groups.find((group) => group.id === student.group_id)?.name ?? "",
-      student.status,
-      student.phone,
-      student.email,
-    ])];
-    downloadCsv("students.csv", rows);
+  async function exportCsv() {
+    try {
+      const blob = await studentApi.exportCsv({
+        search: search || undefined,
+        group_id: groupId || undefined,
+        course: course ? Number(course) : undefined,
+        status: status || undefined,
+        sort,
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "students.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ошибка экспорта");
+    }
   }
 
   return (
@@ -89,16 +104,37 @@ export function StudentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div />
         <div className="flex gap-2">
-          <button type="button" onClick={exportCsv} className="btn-secondary"><Download size={16} className="mr-2" />CSV</button>
-          <button type="button" onClick={openCreate} className="btn-primary"><Plus size={16} className="mr-2" />Добавить студента</button>
+          {canCreate && <label className="btn-secondary cursor-pointer"><FileUp size={16} className="mr-2" />Импорт Excel
+            <input type="file" accept=".xlsx" className="hidden" onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              setBusy(true);
+              setImportReport("");
+              try {
+                const report = await studentApi.importExcel(file);
+                setImportReport(`Всего: ${report.total}; импортировано: ${report.created}; пропущено: ${report.skipped}${report.errors.length ? `; ошибок: ${report.errors.map((item) => `строка ${item.row}: ${item.error}`).join("; ")}` : ""}`);
+                await load();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Ошибка импорта");
+              } finally {
+                setBusy(false);
+                event.target.value = "";
+              }
+            }} />
+          </label>}
+          {canExport && <button type="button" onClick={exportCsv} className="btn-secondary"><Download size={16} className="mr-2" />CSV</button>}
+          {canCreate && <button type="button" onClick={openCreate} className="btn-primary"><Plus size={16} className="mr-2" />Добавить студента</button>}
         </div>
       </div>
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-4">
+      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-5">
         <input className="input mt-0" placeholder="Поиск по ФИО" value={search} onChange={(e) => setFilter("search", e.target.value)} />
         <select className="input mt-0" value={groupId} onChange={(e) => setFilter("group_id", e.target.value)}><option value="">Все группы</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select>
         <select className="input mt-0" value={status} onChange={(e) => setFilter("status", e.target.value)}><option value="">Все статусы</option><option>обучается</option><option>отчислен</option><option>академический отпуск</option><option>выпускник</option></select>
         <select className="input mt-0" value={sort} onChange={(e) => setFilter("sort", e.target.value)}><option value="name">По имени А–Я</option><option value="name_desc">По имени Я–А</option><option value="enrollment_date">По поступлению</option><option value="enrollment_date_desc">По поступлению ↓</option></select>
+        <select className="input mt-0" value={course} onChange={(e) => setFilter("course", e.target.value)}><option value="">Все курсы</option>{[1,2,3,4,5,6].map((item) => <option key={item} value={item}>{item} курс</option>)}</select>
+        <select className="input mt-0" value={archivedOnly ? "archive" : "active"} onChange={(e) => setFilter("archived", e.target.value === "archive" ? "1" : "")}><option value="active">Активные студенты</option><option value="archive">Архив</option></select>
       </div>
+      {importReport && <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700">{importReport}</div>}
       {error && <ErrorState message={error} onRetry={() => void load()} />}
       {!pageData ? <LoadingState /> : pageData.items.length === 0 ? <EmptyState title="Студенты не найдены" description="Измените параметры поиска или добавьте первого студента." /> : (
         <>
@@ -112,7 +148,17 @@ export function StudentsPage() {
                     <td className="px-5 py-3">{groups.find((group) => group.id === student.group_id)?.name ?? "—"}</td>
                     <td className="px-5 py-3"><span className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">{student.status}</span></td>
                     <td className="px-5 py-3 text-slate-600">{student.enrollment_date}</td>
-                    <td className="px-5 py-3"><div className="flex justify-end gap-1"><button type="button" onClick={() => openEdit(student)} className="rounded-md p-2 text-slate-500 hover:bg-slate-100" aria-label="Редактировать"><Pencil size={16} /></button><button type="button" onClick={() => setDeleting(student)} className="rounded-md p-2 text-slate-500 hover:bg-red-50 hover:text-red-600" aria-label="Удалить"><Trash2 size={16} /></button></div></td>
+                    <td className="px-5 py-3"><div className="flex justify-end gap-1">
+                      {archivedOnly ? (
+                        canCreate &&
+                        <button type="button" onClick={async () => { try { await studentApi.restore(student.id); await load(); } catch (err) { setError(err instanceof Error ? err.message : "Ошибка восстановления"); } }} className="rounded-md p-2 text-slate-500 hover:bg-green-50 hover:text-green-700" aria-label="Восстановить"><RotateCcw size={16} /></button>
+                      ) : (
+                        <>
+                          {canEdit && <button type="button" onClick={() => openEdit(student)} className="rounded-md p-2 text-slate-500 hover:bg-slate-100" aria-label="Редактировать"><Pencil size={16} /></button>}
+                          {canArchive && <button type="button" onClick={() => setDeleting(student)} className="rounded-md p-2 text-slate-500 hover:bg-red-50 hover:text-red-600" aria-label="Архивировать"><Trash2 size={16} /></button>}
+                        </>
+                      )}
+                    </div></td>
                   </tr>
                 ))}
               </tbody>

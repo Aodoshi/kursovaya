@@ -1,0 +1,18 @@
+[
+  {
+    "id": "848e2e35-180a-4431-a308-cc9bb6b1b477",
+    "name": "povt-3-2025",
+    "specialty": "Программное обеспечение вычислительной техники",
+    "course": 2,
+    "enrollment_year": 2025,
+    "max_students": 22
+  },
+  {
+    "id": "3173021d-2157-448f-b01b-184a7fb8f917",
+    "name": "тестГруппа1",
+    "specialty": "группаТест1",
+    "course": 1,
+    "enrollment_year": 2026,
+    "max_students": 1
+  }
+]

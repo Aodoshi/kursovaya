@@ -1,0 +1,11 @@
+[
+  {
+    "id": "bb4d79be-0459-4cc3-ada0-5b4db77dd48b",
+    "login": "admin",
+    "password_hash": "pbkdf2_sha256$cd03a857d27ed67fa379521b32779519$jbYCZ1LRNZBFHL2/dMYxKdN8d2KEs8fHXk6kLKJktzk=",
+    "full_name": "Администратор",
+    "role": "администратор",
+    "department_id": null,
+    "group_id": null
+  }
+]

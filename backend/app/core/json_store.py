@@ -3,7 +3,8 @@ import os
 import tempfile
 from pathlib import Path
 from threading import RLock
-from typing import TypeVar
+from contextlib import contextmanager
+from typing import Iterator, TypeVar
 
 
 T = TypeVar("T")
@@ -24,11 +25,17 @@ class JsonStore:
                     data = json.load(file)
                 if not isinstance(data, list):
                     raise ValueError("JSON root must be a list")
+                if not all(isinstance(row, dict) for row in data):
+                    raise ValueError("JSON array must contain only objects")
                 return data
             except json.JSONDecodeError as exc:
                 raise RuntimeError(f"Corrupted JSON data in {self.file_path.name}: {exc.msg}") from exc
             except OSError as exc:
                 raise RuntimeError(f"Unable to read {self.file_path.name}: {exc}") from exc
+            except ValueError as exc:
+                if str(exc).startswith("JSON root") or str(exc).startswith("JSON array"):
+                    raise RuntimeError(f"Invalid JSON structure in {self.file_path.name}: {exc}") from exc
+                raise
 
     def write(self, data: list[dict]) -> None:
         with self._lock:
@@ -50,3 +57,11 @@ class JsonStore:
                 except OSError:
                     pass
                 raise RuntimeError(f"Unable to save {self.file_path.name}: {exc}") from exc
+
+    @contextmanager
+    def transaction(self) -> Iterator[list[dict]]:
+        """Lock the complete read-modify-write sequence inside this process."""
+        with self._lock:
+            rows = self.read()
+            yield rows
+            self.write(rows)

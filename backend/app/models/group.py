@@ -10,3 +10,8 @@ class StudentGroup:
     course: int
     enrollment_year: int
     max_students: int
+    department_id: str | None = None
+
+
+
+

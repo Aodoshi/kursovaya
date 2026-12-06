@@ -2,17 +2,25 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.core.config import DEFAULT_CORS_ORIGINS, GROUPS_FILE, STUDENTS_FILE
+from pathlib import Path
+from app.core.config import DEFAULT_CORS_ORIGINS, GROUPS_FILE, STUDENTS_FILE, USERS_FILE, BACKUPS_DIR
 from app.core.json_store import JsonStore
 from app.repositories.group_repository import GroupRepository
 from app.repositories.student_repository import StudentRepository
-from app.routers import dashboard, groups, students
+from app.routers import auth, backup, dashboard, groups, students
 from app.services.dashboard_service import DashboardService
 from app.services.group_service import GroupService
 from app.services.student_service import StudentService
+from app.core.security import USER_REPOSITORY
+from app.services.backup_service import BackupService
 
 
-def create_app() -> FastAPI:
+def create_app(
+    students_file: Path = STUDENTS_FILE,
+    groups_file: Path = GROUPS_FILE,
+    users_file: Path = USERS_FILE,
+    backups_dir: Path = BACKUPS_DIR,
+) -> FastAPI:
     app = FastAPI(title="Student Management System", version="1.0.0")
     app.add_middleware(
         CORSMiddleware,
@@ -22,8 +30,11 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    student_repository = StudentRepository(JsonStore(STUDENTS_FILE))
-    group_repository = GroupRepository(JsonStore(GROUPS_FILE))
+    student_repository = StudentRepository(JsonStore(students_file))
+    group_repository = GroupRepository(JsonStore(groups_file))
+    if not users_file.exists():
+        users_file.write_text("[]", encoding="utf-8")
+    USER_REPOSITORY.store.file_path = users_file
     student_service = StudentService(student_repository, group_repository)
     group_service = GroupService(group_repository, student_repository)
     dashboard_service = DashboardService(student_repository, group_repository)
@@ -31,6 +42,9 @@ def create_app() -> FastAPI:
     app.include_router(students.configure(student_service))
     app.include_router(groups.configure(group_service))
     app.include_router(dashboard.configure(dashboard_service))
+    app.include_router(auth.router)
+    backup_service = BackupService(backups_dir, [students_file, groups_file, users_file])
+    app.include_router(backup.configure(backup_service))
 
     @app.exception_handler(RuntimeError)
     async def runtime_error_handler(_: Request, exc: RuntimeError) -> JSONResponse:

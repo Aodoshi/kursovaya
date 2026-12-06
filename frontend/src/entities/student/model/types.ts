@@ -14,9 +14,12 @@ export interface Student {
   specialty: string;
   group_id: string | null;
   status: StudentStatus;
+  is_archived: boolean;
+  archived_at: string | null;
+  archive_reason: string | null;
 }
 
-export type StudentPayload = Omit<Student, "id">;
+export type StudentPayload = Omit<Student, "id" | "is_archived" | "archived_at" | "archive_reason">;
 
 export interface StudentPage {
   items: Student[];

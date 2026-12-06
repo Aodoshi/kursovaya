@@ -18,7 +18,15 @@ class Student:
     specialty: str
     group_id: str | None
     status: str
+    is_archived: bool = False
+    archived_at: date | None = None
+    archive_reason: str | None = None
 
     @property
     def full_name(self) -> str:
         return " ".join(part for part in (self.last_name, self.first_name, self.middle_name) if part)
+
+
+
+
+

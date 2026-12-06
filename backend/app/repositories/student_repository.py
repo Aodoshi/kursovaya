@@ -16,26 +16,29 @@ class StudentRepository:
         return next((student for student in self.list() if student.id == student_id), None)
 
     def create(self, student: Student) -> Student:
-        rows = self.store.read()
-        rows.append(self._to_dict(student))
-        self.store.write(rows)
+        with self.store.transaction() as rows:
+            rows.append(self._to_dict(student))
         return student
 
+    def create_many(self, students: list[Student]) -> list[Student]:
+        with self.store.transaction() as rows:
+            rows.extend(self._to_dict(student) for student in students)
+        return students
+
     def update(self, student: Student) -> Student:
-        rows = self.store.read()
-        for index, row in enumerate(rows):
-            if UUID(str(row["id"])) == student.id:
-                rows[index] = self._to_dict(student)
-                self.store.write(rows)
-                return student
+        with self.store.transaction() as rows:
+            for index, row in enumerate(rows):
+                if UUID(str(row["id"])) == student.id:
+                    rows[index] = self._to_dict(student)
+                    return student
         raise KeyError(str(student.id))
 
     def delete(self, student_id: UUID) -> bool:
-        rows = self.store.read()
-        filtered = [row for row in rows if UUID(str(row["id"])) != student_id]
-        if len(filtered) == len(rows):
-            return False
-        self.store.write(filtered)
+        with self.store.transaction() as rows:
+            filtered = [row for row in rows if UUID(str(row["id"])) != student_id]
+            if len(filtered) == len(rows):
+                return False
+            rows[:] = filtered
         return True
 
     @staticmethod
@@ -54,6 +57,9 @@ class StudentRepository:
             specialty=row["specialty"],
             group_id=row.get("group_id"),
             status=row["status"],
+            is_archived=bool(row.get("is_archived", False)),
+            archived_at=date.fromisoformat(row["archived_at"]) if row.get("archived_at") else None,
+            archive_reason=row.get("archive_reason"),
         )
 
     @staticmethod
@@ -72,4 +78,7 @@ class StudentRepository:
             "specialty": student.specialty,
             "group_id": str(student.group_id) if student.group_id else None,
             "status": student.status,
+            "is_archived": student.is_archived,
+            "archived_at": student.archived_at.isoformat() if student.archived_at else None,
+            "archive_reason": student.archive_reason,
         }

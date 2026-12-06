@@ -15,26 +15,24 @@ class GroupRepository:
         return next((group for group in self.list() if group.id == group_id), None)
 
     def create(self, group: StudentGroup) -> StudentGroup:
-        rows = self.store.read()
-        rows.append(self._to_dict(group))
-        self.store.write(rows)
+        with self.store.transaction() as rows:
+            rows.append(self._to_dict(group))
         return group
 
     def update(self, group: StudentGroup) -> StudentGroup:
-        rows = self.store.read()
-        for index, row in enumerate(rows):
-            if UUID(str(row["id"])) == group.id:
-                rows[index] = self._to_dict(group)
-                self.store.write(rows)
-                return group
+        with self.store.transaction() as rows:
+            for index, row in enumerate(rows):
+                if UUID(str(row["id"])) == group.id:
+                    rows[index] = self._to_dict(group)
+                    return group
         raise KeyError(str(group.id))
 
     def delete(self, group_id: UUID) -> bool:
-        rows = self.store.read()
-        filtered = [row for row in rows if UUID(str(row["id"])) != group_id]
-        if len(filtered) == len(rows):
-            return False
-        self.store.write(filtered)
+        with self.store.transaction() as rows:
+            filtered = [row for row in rows if UUID(str(row["id"])) != group_id]
+            if len(filtered) == len(rows):
+                return False
+            rows[:] = filtered
         return True
 
     @staticmethod
@@ -46,6 +44,7 @@ class GroupRepository:
             course=int(row["course"]),
             enrollment_year=int(row["enrollment_year"]),
             max_students=int(row["max_students"]),
+            department_id=row.get("department_id"),
         )
 
     @staticmethod
@@ -57,4 +56,5 @@ class GroupRepository:
             "course": group.course,
             "enrollment_year": group.enrollment_year,
             "max_students": group.max_students,
+            "department_id": group.department_id,
         }
